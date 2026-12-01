@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f5821f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Probe">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<title>Passkey Probe</title>
+<style>
+:root{--brand:#f5821f;--brand-hi:#ff8a3d;--brand-deep:#f45d20;--brand-ink:#9a3412;--brand-soft:#fff3e8;--ink:#0b1b33;--muted:#5b6b82;
+--line:#d5dde7;--divider:#eef1f5;--page:#f4f6fa;--surface:#fff;--ok:#137a43;--ok-soft:#e7f6ee;--bad:#b42318;--bad-soft:#fde8e6;--on-brand:#2b1300;
+--grad-brand:linear-gradient(135deg,var(--brand-hi),var(--brand-deep));--grad-hero:linear-gradient(160deg,var(--brand-soft),#ffe2c7);
+--font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--g:16px;--r:16px;--tap:48px}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:#e6eaf0}
+body{max-width:480px;min-height:100vh;margin:0 auto;font-family:var(--font);font-size:16px;line-height:1.5;color:var(--ink);background:var(--page);padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+.hero{background:var(--grad-hero);padding:calc(20px + env(safe-area-inset-top)) var(--g) 20px;border-radius:0 0 24px 24px}
+.hi{font-size:24px;font-weight:800;letter-spacing:-.02em}
+.sub{font-size:13px;font-weight:700;color:var(--brand-ink);margin-top:4px}
+.env{margin:12px var(--g) 0;background:var(--surface);border-radius:var(--r);box-shadow:0 2px 8px rgba(11,27,51,.08);padding:12px 16px;font-size:13px;color:var(--muted);font-weight:600}
+.env b{color:var(--ink)}
+.sec{margin:20px var(--g) 8px;font-size:18px;font-weight:800}
+.card{background:var(--surface);border-radius:var(--r);box-shadow:0 2px 8px rgba(11,27,51,.08);margin:0 var(--g);padding:4px 16px 16px}
+.btn{display:flex;width:100%;align-items:center;justify-content:center;min-height:var(--tap);border:0;border-radius:12px;font:800 16px var(--font);margin-top:12px;cursor:pointer}
+.btn.p{background:var(--grad-brand);color:var(--on-brand);box-shadow:0 6px 16px rgba(244,93,32,.28)}
+.btn.s{background:var(--brand-soft);color:var(--brand-ink)}
+.step{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-top:16px}
+label{display:block;font-size:13px;font-weight:700;margin-top:12px}
+input{width:100%;min-height:var(--tap);border:1px solid var(--line);border-radius:12px;padding:0 14px;font:700 20px var(--font);letter-spacing:.2em;margin-top:6px;background:var(--surface);color:var(--ink)}
+pre{white-space:pre-wrap;word-break:break-all;font:12px/1.45 ui-monospace,Menlo,monospace;background:var(--divider);border-radius:12px;padding:12px;margin-top:12px;min-height:72px}
+textarea{width:100%;height:220px;border:1px solid var(--line);border-radius:12px;padding:12px;font:12px/1.45 ui-monospace,Menlo,monospace;margin-top:12px;color:var(--ink);background:var(--surface)}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.note{margin:12px var(--g) 0;font-size:12px;color:var(--muted);font-weight:600}
+</style>
+</head>
+<body>
+<div class="hero">
+  <div class="hi">Passkey Probe</div>
+  <div class="sub">Test only. Nothing leaves this phone.</div>
+</div>
+<div class="env" id="env">Checking this browser...</div>
+
+<div class="sec">1. Passkey</div>
+<div class="card">
+  <div class="step">Step 1</div>
+  <button class="btn p" id="reg">Register passkey</button>
+  <div class="step">Step 2</div>
+  <button class="btn p" id="auth">Sign in with passkey</button>
+</div>
+
+<div class="sec">2. SMS code</div>
+<div class="card">
+  <div class="step">Step 3 (Android)</div>
+  <button class="btn s" id="otp">Web OTP listen</button>
+  <div class="step">Step 4 (iPhone and Android)</div>
+  <label for="code">One-time code</label>
+  <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="------">
+</div>
+
+<div class="sec">3. Results</div>
+<div class="card">
+  <pre id="out">No results yet.</pre>
+  <textarea id="copy" readonly aria-label="Results to copy"></textarea>
+  <button class="btn p" id="cp">Copy results</button>
+  <button class="btn s" id="clr">Clear results</button>
+</div>
+<div class="note" id="foot"></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const LOG = [];
+const KEY = 'probe-cred-ids';
+function store(get, v){ try{ if(get) return JSON.parse(localStorage.getItem(KEY)||'[]'); localStorage.setItem(KEY, JSON.stringify(v)); }catch(e){ return []; } }
+function log(lines){ LOG.push(...lines, ''); render(); }
+function render(){ const t = LOG.join('\n'); $('out').textContent = t || 'No results yet.'; $('copy').value = envText() + '\n\n' + t; }
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const rnd = n => crypto.getRandomValues(new Uint8Array(n));
+const now = () => new Date().toISOString();
+
+function standalone(){
+  const m = s => window.matchMedia && matchMedia('(display-mode: ' + s + ')').matches;
+  if (navigator.standalone === true) return 'yes (iOS navigator.standalone)';
+  if (m('standalone')) return 'yes (display-mode standalone)';
+  if (m('fullscreen') || m('minimal-ui')) return 'yes (other installed mode)';
+  return 'no (browser tab)';
+}
+let ENV = {};
+function envText(){
+  return ['[env] time=' + now(), 'host=' + location.host, 'standalone=' + standalone(),
+    'secureContext=' + window.isSecureContext, 'PublicKeyCredential=' + (!!window.PublicKeyCredential),
+    'platformUV=' + ENV.uvpaa, 'conditionalUI=' + ENV.cond, 'clientCapabilities=' + ENV.caps,
+    'OTPCredential=' + ('OTPCredential' in window), 'serviceWorker=' + ENV.sw, 'userAgent=' + navigator.userAgent].join('\n');
+}
+async function initEnv(){
+  ENV.uvpaa = 'n/a'; ENV.cond = 'n/a'; ENV.caps = 'n/a'; ENV.sw = 'n/a';
+  try { if (window.PublicKeyCredential) ENV.uvpaa = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch(e){ ENV.uvpaa = 'error ' + e.name; }
+  try { if (window.PublicKeyCredential && PublicKeyCredential.isConditionalMediationAvailable) ENV.cond = await PublicKeyCredential.isConditionalMediationAvailable(); } catch(e){ ENV.cond = 'error ' + e.name; }
+  try { if (window.PublicKeyCredential && PublicKeyCredential.getClientCapabilities) ENV.caps = JSON.stringify(await PublicKeyCredential.getClientCapabilities()); } catch(e){ ENV.caps = 'error ' + e.name; }
+  $('env').innerHTML = 'Installed app: <b>' + standalone() + '</b><br>Fingerprint/face available: <b>' + ENV.uvpaa + '</b><br>Web OTP supported: <b>' + ('OTPCredential' in window) + '</b>';
+  render();
+}
+
+/* Minimal CBOR decoder: only what an attestationObject needs (maps, text, bytes, ints, arrays). */
+function cbor(buf){
+  const d = new DataView(buf); let p = 0;
+  const len = ai => ai < 24 ? ai : ai === 24 ? d.getUint8(p++) : ai === 25 ? (p += 2, d.getUint16(p - 2)) : ai === 26 ? (p += 4, d.getUint32(p - 4)) : (() => { throw new Error('cbor len'); })();
+  function item(){
+    const b = d.getUint8(p++), mt = b >> 5, n = len(b & 31);
+    if (mt === 0) return n; if (mt === 1) return -1 - n;
+    if (mt === 2) { const v = buf.slice(p, p + n); p += n; return v; }
+    if (mt === 3) { const v = new TextDecoder().decode(new Uint8Array(buf, p, n)); p += n; return v; }
+    if (mt === 4) { const a = []; for (let i = 0; i < n; i++) a.push(item()); return a; }
+    if (mt === 5) { const o = {}; for (let i = 0; i < n; i++) { const k = item(); o[k] = item(); } return o; }
+    if (mt === 7) return n === 20 ? false : n === 21 ? true : null;
+    throw new Error('cbor type ' + mt);
+  }
+  return item();
+}
+function flags(authData){
+  const u = new Uint8Array(authData), f = u[32];
+  return { raw: '0x' + f.toString(16).padStart(2, '0'), UP: !!(f & 1), UV: !!(f & 4), BE: !!(f & 8), BS: !!(f & 16), AT: !!(f & 64), ED: !!(f & 128),
+           signCount: new DataView(authData).getUint32(33), aaguid: (f & 64) ? Array.from(u.slice(37, 53), x => x.toString(16).padStart(2, '0')).join('') : '-' };
+}
+function flagLines(fl){
+  return ['flags=' + fl.raw + ' UP=' + fl.UP + ' UV=' + fl.UV + ' AT=' + fl.AT,
+          'BE (backup eligible)=' + fl.BE + '   BS (backed up now)=' + fl.BS,
+          'signCount=' + fl.signCount + '  aaguid=' + fl.aaguid];
+}
+function errLines(tag, e){ return ['[' + tag + '] ' + now(), 'RESULT=FAIL', 'error.name=' + (e && e.name), 'error.message=' + (e && e.message), 'standalone=' + standalone()]; }
+
+$('reg').onclick = async () => {
+  try {
+    const userId = rnd(16);
+    const opts = { publicKey: {
+      challenge: rnd(32),
+      rp: { name: 'Passkey Probe' },
+      user: { id: userId, name: 'probe-' + b64u(userId).slice(0, 6), displayName: 'Probe user' },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'required', requireResidentKey: true, userVerification: 'required' },
+      attestation: 'none', timeout: 120000, extensions: { credProps: true },
+      excludeCredentials: store(true).map(id => ({ type: 'public-key', id: Uint8Array.from(atob(id.replace(/-/g,'+').replace(/_/g,'/')), c => c.charCodeAt(0)) }))
+    }};
+    const c = await navigator.credentials.create(opts);
+    const r = c.response;
+    let ad = null, adSrc = 'getAuthenticatorData()';
+    if (r.getAuthenticatorData) ad = r.getAuthenticatorData();
+    else { ad = cbor(r.attestationObject).authData; adSrc = 'attestationObject (CBOR)'; }
+    const fmt = (() => { try { return cbor(r.attestationObject).fmt; } catch(e){ return 'parse error ' + e.message; } })();
+    const ids = store(true); ids.push(c.id); store(false, ids);
+    log(['[register] ' + now(), 'RESULT=SUCCESS', 'credential.id=' + c.id,
+      'authenticatorAttachment=' + c.authenticatorAttachment,
+      'transports=' + (r.getTransports ? JSON.stringify(r.getTransports()) : 'getTransports n/a'),
+      'clientExtensionResults=' + JSON.stringify(c.getClientExtensionResults()),
+      'attestation.fmt=' + fmt, 'authData source=' + adSrc, ...flagLines(flags(ad)),
+      'publicKeyAlgorithm=' + (r.getPublicKeyAlgorithm ? r.getPublicKeyAlgorithm() : 'n/a'),
+      'standalone=' + standalone()]);
+  } catch (e) { log(errLines('register', e)); }
+};
+
+$('auth').onclick = async () => {
+  try {
+    const c = await navigator.credentials.get({ publicKey: { challenge: rnd(32), userVerification: 'required', timeout: 120000, allowCredentials: [] } });
+    const r = c.response;
+    log(['[sign-in] ' + now(), 'RESULT=SUCCESS', 'credential.id=' + c.id,
+      'registeredHereEarlier=' + store(true).includes(c.id),
+      'authenticatorAttachment=' + c.authenticatorAttachment,
+      'userHandle=' + (r.userHandle ? b64u(r.userHandle) : 'null'),
+      ...flagLines(flags(r.authenticatorData)), 'standalone=' + standalone()]);
+  } catch (e) { log(errLines('sign-in', e)); }
+};
+
+let otpAbort = null;
+$('otp').onclick = async () => {
+  if (!('OTPCredential' in window)) { log(['[web-otp] ' + now(), 'RESULT=UNSUPPORTED', 'OTPCredential not in window (expected on iPhone; use Step 4)', 'standalone=' + standalone()]); return; }
+  if (otpAbort) otpAbort.abort();
+  otpAbort = new AbortController();
+  const t0 = performance.now();
+  log(['[web-otp] ' + now(), 'listening... send the SMS now (gives up after 3 min)']);
+  const timer = setTimeout(() => otpAbort.abort(), 180000);
+  try {
+    const o = await navigator.credentials.get({ otp: { transport: ['sms'] }, signal: otpAbort.signal });
+    $('code').value = o.code;
+    log(['[web-otp] ' + now(), 'RESULT=SUCCESS', 'code=' + o.code, 'type=' + o.type, 'secondsAfterListen=' + ((performance.now() - t0) / 1000).toFixed(1), 'standalone=' + standalone()]);
+  } catch (e) { log(errLines('web-otp', e)); }
+  finally { clearTimeout(timer); }
+};
+
+let firstKey = null, typed = 0;
+$('code').addEventListener('keydown', () => { typed++; if (firstKey === null) firstKey = now(); });
+$('code').addEventListener('input', e => {
+  const v = $('code').value;
+  if (v.length >= 4) log(['[one-time-code field] ' + now(), 'value=' + v, 'inputType=' + (e.inputType || 'n/a'),
+    'keysPressed=' + typed + ' (0 or 1 with a full code = filled by the keyboard suggestion, not typed)', 'standalone=' + standalone()]);
+});
+
+$('cp').onclick = async () => {
+  render();
+  try { await navigator.clipboard.writeText($('copy').value); $('cp').textContent = 'Copied'; }
+  catch (e) { $('copy').select(); document.execCommand && document.execCommand('copy'); $('cp').textContent = 'Selected: copy it by hand'; }
+  setTimeout(() => $('cp').textContent = 'Copy results', 2500);
+};
+$('clr').onclick = () => { LOG.length = 0; typed = 0; firstKey = null; render(); };
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => { ENV.sw = 'registered'; render(); }).catch(e => { ENV.sw = 'error ' + e.name; render(); });
+$('foot').textContent = 'Install: Android Chrome menu > Install app / Add to Home screen. iPhone Safari Share > Add to Home Screen. Then open it from the icon.';
+initEnv();
+</script>
+</body>
+</html>
